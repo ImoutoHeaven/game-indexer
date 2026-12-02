@@ -4,7 +4,7 @@ import logging
 import sys
 
 from .config import Config
-from .embedding import BgeM3Embedder
+from .embedding import get_cached_bge_m3
 from .meili_client import MeiliGameIndex
 
 
@@ -27,7 +27,7 @@ def interactive_search(config: Config):
         return
 
     try:
-        embedder = BgeM3Embedder(model_name=config.bge_model_name, use_fp16=config.bge_use_fp16)
+        embedder = get_cached_bge_m3(config.bge_model_name, config.bge_use_fp16)
     except Exception as exc:  # noqa: BLE001
         print(f"加载 BGE-M3 模型失败：{exc}", file=sys.stderr)
         return
@@ -38,33 +38,30 @@ def interactive_search(config: Config):
             return text
         return text.replace(query, f"\033[31m{query}\033[0m")
 
-    print("输入查询（任意语言），按 Enter 进行向量搜索；直接回车退出。")
+    print("输入查询（任意语言），按 Enter 进行向量搜索；按 Ctrl+C 或 Ctrl+D 退出。")
 
-    while True:
-        try:
+    try:
+        while True:
             query = input("请输入查询> ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print("\n再见～")
-            break
+            if not query:
+                continue
 
-        if not query:
-            print("空行，退出。")
-            break
+            logging.debug("User query: %s", query)
+            dense = embedder.encode_dense([query], batch_size=1, max_length=128)
+            query_vec = dense[0].tolist()
+            logging.debug("Encoded query vector dim=%d", len(query_vec))
 
-        logging.debug("User query: %s", query)
-        dense = embedder.encode_dense([query], batch_size=1, max_length=128)
-        query_vec = dense[0].tolist()
-        logging.debug("Encoded query vector dim=%d", len(query_vec))
+            hits = game_index.search_by_vector(query_vec, limit=config.top_k)
+            logging.debug("Search returned %d hits", len(hits))
 
-        hits = game_index.search_by_vector(query_vec, limit=config.top_k)
-        logging.debug("Search returned %d hits", len(hits))
+            if not hits:
+                print("（没有找到相似的游戏）\n")
+                continue
 
-        if not hits:
-            print("（没有找到相似的游戏）\n")
-            continue
-
-        print(f"Top {len(hits)} 相似结果：")
-        for idx, doc in enumerate(hits, 1):
-            name = doc.get("name", "")
-            print(f"{idx}. {highlight(name, query)}")
-        print("")
+            print(f"Top {len(hits)} 相似结果：")
+            for idx, doc in enumerate(hits, 1):
+                name = doc.get("name", "")
+                print(f"{idx}. {highlight(name, query)}")
+            print("")
+    except (EOFError, KeyboardInterrupt):
+        print("\n再见～")

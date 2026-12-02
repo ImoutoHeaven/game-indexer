@@ -175,6 +175,7 @@ def test_get_cached_bge_m3_reuses_same_instance(monkeypatch):
             created.append((model_name, use_fp16))
 
     monkeypatch.setattr("game_semantic.embedding.BGEM3FlagModel", FakeModel)
+    monkeypatch.setattr("game_semantic.embedding._resolve_local_model_path", lambda _name: None)
     embedding.get_cached_bge_m3.cache_clear()
 
     first = embedding.get_cached_bge_m3("BAAI/bge-m3", False)

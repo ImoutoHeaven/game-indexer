@@ -89,7 +89,7 @@ python bin/build_games_index.py --txt-path ./games.txt
 python bin/search_games.py --top-k 10
 ```
 
-启动后输入查询文本并回车查看相似结果；空行或 Ctrl+C 退出。
+启动后输入查询文本并回车查看相似结果；空行不会触发搜索，按 Ctrl+C 或 Ctrl+D 退出。
 - `--debug`：输出调试日志
 
 ## 相似度去重 / 近似重复提醒
